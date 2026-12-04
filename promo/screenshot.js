@@ -1,43 +1,76 @@
 /**
  * Screenshot Generator for Browser Extension Stores
- * 
- * Generates promotional screenshots for Chrome Web Store and Firefox Add-ons.
- * 
+ *
  * Usage:
  *   cd promo
  *   npm install
  *   npm run screenshots
- * 
- * Output:
- *   screenshots/
- *     screenshot-1.png   (1280x800 @ 2x) - Popup in browser
- *     screenshot-2.png   (1280x800 @ 2x) - Features
- *     screenshot-3.png   (1280x800 @ 2x) - How it works
- *     promo-marquee.png  (1400x560 @ 2x) - Large promo tile
- *     promo-small.png    (440x280 @ 2x)  - Small promo tile
  */
 
-const puppeteer = require('puppeteer');
+const fs = require('fs/promises');
 const path = require('path');
-const fs = require('fs');
+const puppeteer = require('puppeteer');
 
 const OUTPUT_DIR = path.join(__dirname, 'screenshots');
 const HTML_FILE = path.join(__dirname, 'screenshots.html');
-const SCALE = 1; // Must be 1x for exact store dimensions (1280x800, 440x280, 1400x560)
+const VIEWPORT = {
+  width: 1600,
+  height: 4000,
+  deviceScaleFactor: 1
+};
 
 const SCREENSHOTS = [
-  { id: 'screenshot-browser', file: 'screenshot-1.png' },
-  { id: 'screenshot-features', file: 'screenshot-2.png' },
-  { id: 'screenshot-how', file: 'screenshot-3.png' },
-  { id: 'promo-marquee', file: 'promo-marquee.png' },
-  { id: 'promo-small', file: 'promo-small.png' },
+  { id: 'screenshot-browser', filename: 'screenshot-1.png' },
+  { id: 'screenshot-features', filename: 'screenshot-2.png' },
+  { id: 'screenshot-how', filename: 'screenshot-3.png' },
+  { id: 'promo-marquee', filename: 'promo-marquee.png' },
+  { id: 'promo-small', filename: 'promo-small.png' }
 ];
 
-async function main() {
-  // Ensure output directory exists
-  if (!fs.existsSync(OUTPUT_DIR)) {
-    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+async function ensureOutputDirectory() {
+  await fs.mkdir(OUTPUT_DIR, { recursive: true });
+}
+
+async function openPage(browser) {
+  const page = await browser.newPage();
+  await page.setViewport(VIEWPORT);
+  await page.goto(`file://${HTML_FILE}`, { waitUntil: 'networkidle0' });
+  return page;
+}
+
+async function captureScreenshot(page, screenshot) {
+  const element = await page.$(`#${screenshot.id}`);
+
+  if (!element) {
+    return {
+      filename: screenshot.filename,
+      success: false,
+      reason: `Element #${screenshot.id} not found`
+    };
   }
+
+  const filePath = path.join(OUTPUT_DIR, screenshot.filename);
+  await element.screenshot({ path: filePath });
+
+  const { size } = await fs.stat(filePath);
+  return {
+    filename: screenshot.filename,
+    success: true,
+    sizeInKb: (size / 1024).toFixed(1)
+  };
+}
+
+function logCaptureResult(result) {
+  if (!result.success) {
+    console.log(`  x ${result.reason}`);
+    return;
+  }
+
+  console.log(`  - ${result.filename} (${result.sizeInKb} KB)`);
+}
+
+async function main() {
+  await ensureOutputDirectory();
 
   const browser = await puppeteer.launch({
     headless: true,
@@ -45,41 +78,26 @@ async function main() {
   });
 
   try {
-    const page = await browser.newPage();
-    
-    // Set large viewport to fit all elements
-    await page.setViewport({ 
-      width: 1600, 
-      height: 4000, 
-      deviceScaleFactor: SCALE 
-    });
+    const page = await openPage(browser);
 
-    await page.goto(`file://${HTML_FILE}`, { waitUntil: 'networkidle0' });
+    console.log('');
+    console.log('Generating screenshots...');
+    console.log('');
 
-    console.log('\n📸 Generating screenshots...\n');
-
-    // Capture each element
-    for (const { id, file } of SCREENSHOTS) {
-      const element = await page.$(`#${id}`);
-      if (!element) {
-        console.log(`  ✗ Element #${id} not found`);
-        continue;
-      }
-
-      await element.screenshot({ path: path.join(OUTPUT_DIR, file) });
-      
-      const stats = fs.statSync(path.join(OUTPUT_DIR, file));
-      console.log(`  ✓ ${file} (${(stats.size / 1024).toFixed(1)} KB)`);
+    for (const screenshot of SCREENSHOTS) {
+      const result = await captureScreenshot(page, screenshot);
+      logCaptureResult(result);
     }
 
-    console.log(`\n✅ Done! Output: ${OUTPUT_DIR}\n`);
-
+    console.log('');
+    console.log(`Done. Output: ${OUTPUT_DIR}`);
+    console.log('');
   } finally {
     await browser.close();
   }
 }
 
-main().catch(err => {
-  console.error('Error:', err.message);
+main().catch(error => {
+  console.error(`Error: ${error.message}`);
   process.exit(1);
 });

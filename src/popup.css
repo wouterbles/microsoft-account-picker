@@ -1,0 +1,237 @@
+:root {
+  --color-accent: #0078d4;
+  --color-accent-soft: #e8f3fb;
+  --color-border: #e0e0e0;
+  --color-border-soft: #eeeeee;
+  --color-danger: #d93025;
+  --color-danger-soft: #ffeeee;
+  --color-muted: #888888;
+  --color-surface: #ffffff;
+  --color-surface-page: #fafafa;
+  --color-text: #333333;
+  --color-text-soft: #666666;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  width: 300px;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--color-surface-page);
+  color: var(--color-text);
+}
+
+.header {
+  background: var(--color-accent);
+  color: var(--color-surface);
+  padding: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.content {
+  padding: 12px;
+}
+
+.rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rule-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-card);
+  padding: 12px;
+}
+
+.rule-card.disabled {
+  opacity: 0.6;
+}
+
+.rule-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.rule-site {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule-email {
+  font-size: 12px;
+  color: var(--color-accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule-email-input {
+  width: 100%;
+  padding: 2px 4px;
+  border: 1px solid var(--color-accent);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.rule-email-input.invalid {
+  border-color: var(--color-danger);
+}
+
+.rule-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.toggle {
+  position: relative;
+  width: 36px;
+  height: 20px;
+}
+
+.toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.toggle-slider {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background: #cccccc;
+  border-radius: 20px;
+  transition: 0.2s;
+}
+
+.toggle-slider::before {
+  position: absolute;
+  content: '';
+  height: 14px;
+  width: 14px;
+  left: 3px;
+  bottom: 3px;
+  background: var(--color-surface);
+  border-radius: 50%;
+  transition: 0.2s;
+}
+
+.toggle input:checked + .toggle-slider {
+  background: var(--color-accent);
+}
+
+.toggle input:checked + .toggle-slider::before {
+  transform: translateX(16px);
+}
+
+.icon-btn {
+  background: none;
+  border: none;
+  color: #999999;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.icon-btn:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.delete-btn {
+  font-size: 18px;
+}
+
+.delete-btn:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.clear-all-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.clear-all-btn:hover {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 24px 16px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 10px;
+  color: #aaaaaa;
+  border-top: 1px solid var(--color-border-soft);
+}
+
+.footer-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.footer-action {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #999999;
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: none;
+  font-size: 10px;
+  padding: 0;
+  transition: color 0.2s;
+}
+
+.footer-action:hover {
+  color: var(--color-accent);
+}
+
+.footer-action svg {
+  width: 12px;
+  height: 12px;
+}
+
+.import-input {
+  display: none;
+}
