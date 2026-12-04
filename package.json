@@ -4,7 +4,7 @@
   "description": "Development tooling for the Microsoft Account Auto-Picker extension",
   "type": "module",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test 'test/*.test.js'"
   },
   "devDependencies": {
     "jsdom": "^26.1.0"
