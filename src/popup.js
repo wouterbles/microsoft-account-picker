@@ -1,198 +1,160 @@
-document.addEventListener('DOMContentLoaded', async () => {
-  const listElement = document.getElementById('list');
-  const emptyState = document.getElementById('empty');
-  const clearAllBtn = document.getElementById('clear-all');
-  const versionEl = document.getElementById('version');
-  const exportBtn = document.getElementById('export-btn');
-  const importInput = document.getElementById('import-input');
+const { isEmail, makeRule, normalizeRules, loadRules } = globalThis.AutoPicker;
 
-  // Display version from manifest
-  const manifest = browser.runtime.getManifest();
-  versionEl.textContent = manifest.version;
+const storage = browser.storage.sync;
+const ui = {
+  list: document.getElementById('list'),
+  empty: document.getElementById('empty'),
+  clearAll: document.getElementById('clear-all'),
+  version: document.getElementById('version'),
+  exportButton: document.getElementById('export-btn'),
+  importInput: document.getElementById('import-input')
+};
 
-  // Export functionality
-  exportBtn.addEventListener('click', async () => {
-    const data = await browser.storage.sync.get(null);
-    const exportData = {
-      version: manifest.version,
-      exportedAt: new Date().toISOString(),
-      rules: data
-    };
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) {
+    node.textContent = text;
+  }
+  return node;
+}
 
-    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const date = new Date().toISOString().split('T')[0];
+function iconButton(className, title, text, onClick) {
+  const button = element('button', `icon-btn ${className}`, text);
+  button.title = title;
+  button.addEventListener('click', onClick);
+  return button;
+}
 
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ms-account-picker-rules-${date}.json`;
-    a.click();
+// Edits the account in place (dialogs would close the popup in Firefox):
+// Enter saves a valid address, Escape or clicking away cancels.
+function editEmail(site, rule, emailLine) {
+  const input = element('input', 'rule-email-input');
+  input.type = 'email';
+  input.value = rule.email;
+  input.setAttribute('aria-label', `Account to use on ${site}`);
 
-    URL.revokeObjectURL(url);
-  });
-
-  // Import functionality
-  importInput.addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    try {
-      const text = await file.text();
-      const importData = JSON.parse(text);
-
-      // Validate structure
-      let rules = {};
-      if (importData.rules && typeof importData.rules === 'object') {
-        rules = importData.rules;
-      } else if (typeof importData === 'object' && !importData.version) {
-        // Support raw rules object (backwards compatibility)
-        rules = importData;
-      } else {
-        throw new Error('Invalid file format');
-      }
-
-      // Filter valid rules
-      const validRules = {};
-      for (const [key, value] of Object.entries(rules)) {
-        if (typeof value === 'string' || (value && typeof value === 'object' && value.email)) {
-          validRules[key] = value;
-        }
-      }
-
-      const count = Object.keys(validRules).length;
-      if (count === 0) {
-        alert('No valid rules found in the file.');
-        return;
-      }
-
-      if (confirm(`Import ${count} rule${count > 1 ? 's' : ''}? This will merge with your existing rules.`)) {
-        await browser.storage.sync.set(validRules);
-        // Reload popup to show updated rules
-        window.location.reload();
-      }
-    } catch (err) {
-      alert('Failed to import: Invalid JSON file.');
+  const cancel = () => input.isConnected && input.replaceWith(emailLine);
+  input.addEventListener('blur', cancel);
+  input.addEventListener('input', () => input.classList.remove('invalid'));
+  input.addEventListener('keydown', async event => {
+    if (event.key !== 'Escape' && event.key !== 'Enter') {
+      return;
     }
-
-    // Reset input so same file can be selected again
-    importInput.value = '';
+    // Escape would otherwise close the whole popup.
+    event.preventDefault();
+    if (event.key === 'Escape') {
+      cancel();
+    } else if (!isEmail(input.value)) {
+      input.classList.add('invalid');
+    } else {
+      try {
+        await storage.set({ [site]: makeRule(input.value, rule.enabled) });
+      } catch (error) {
+        input.classList.add('invalid');
+        input.title = error.message;
+      }
+    }
   });
 
-  const data = await browser.storage.sync.get(null);
-  const keys = Object.keys(data);
+  emailLine.replaceWith(input);
+  input.focus();
+  input.select();
+}
 
-  if (keys.length === 0) {
-    emptyState.style.display = 'block';
+function ruleCard(site, rule) {
+  const card = element('div', `rule-card${rule.enabled ? '' : ' disabled'}`);
+  const header = element('div', 'rule-header');
+  const actions = element('div', 'rule-actions');
+  const toggleLabel = element('label', 'toggle');
+  const toggle = document.createElement('input');
+
+  toggle.type = 'checkbox';
+  toggle.checked = rule.enabled;
+  toggleLabel.title = rule.enabled ? 'Turn off' : 'Turn on';
+  toggle.addEventListener('change', () => storage.set({ [site]: makeRule(rule.email, toggle.checked) }));
+  toggleLabel.append(toggle, element('span', 'toggle-slider'));
+
+  const emailLine = element('div', 'rule-email', rule.email);
+  actions.append(
+    toggleLabel,
+    iconButton('', 'Change account', '✎', () => emailLine.isConnected && editEmail(site, rule, emailLine)),
+    iconButton('delete-btn', 'Remove', '×', () => storage.remove(site))
+  );
+  header.append(element('span', 'rule-site', site), actions);
+  card.append(header, emailLine);
+  return card;
+}
+
+async function draw() {
+  const rules = await loadRules(storage);
+  const sites = Object.keys(rules).sort();
+
+  ui.list.replaceChildren(...sites.map(site => ruleCard(site, rules[site])));
+  ui.empty.hidden = sites.length > 0;
+  ui.clearAll.hidden = sites.length === 0;
+}
+
+// Storage changes arrive in bursts (e.g. while old rules are converted); draw
+// one at a time so a slow draw never overwrites a newer one.
+let drawing = Promise.resolve();
+function render() {
+  drawing = drawing.then(draw).catch(error => console.error('[Auto-Picker]', error));
+  return drawing;
+}
+
+async function exportRules() {
+  const rules = await loadRules(storage);
+  const blob = new Blob([JSON.stringify({ version: browser.runtime.getManifest().version, rules }, null, 2)], {
+    type: 'application/json'
+  });
+  const link = document.createElement('a');
+
+  link.href = URL.createObjectURL(blob);
+  link.download = `ms-account-picker-rules-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  // Firefox reads the file after click() returns.
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+// Accepts this version's export ({ version, rules }) and older ones.
+async function importRules(event) {
+  const [file] = event.target.files;
+  ui.importInput.value = '';
+  if (!file) {
     return;
   }
 
-  clearAllBtn.style.display = 'block';
+  let rules;
+  try {
+    const data = JSON.parse(await file.text());
+    rules = normalizeRules(data?.rules ?? data);
+  } catch {
+    alert('That file is not valid JSON.');
+    return;
+  }
 
-  keys.forEach(appId => {
-    const entry = data[appId];
-
-    // Handle backwards compatibility
-    let email = '';
-    let label = 'Unknown Service';
-    let enabled = true;
-
-    if (typeof entry === 'string') {
-      email = entry;
-    } else if (entry && typeof entry === 'object') {
-      email = entry.email || '';
-      label = entry.label || 'Unknown Service';
-      enabled = entry.enabled !== false;
+  const count = Object.keys(rules).length;
+  if (count === 0) {
+    alert('No rules found in that file.');
+  } else if (window.confirm(`Import ${count} rule${count === 1 ? '' : 's'}? Rules for the same site are replaced.`)) {
+    try {
+      await storage.set(rules);
+    } catch (error) {
+      alert(`Import failed: ${error.message}`);
     }
+  }
+}
 
-    const card = document.createElement('div');
-    card.className = `rule-card${enabled ? '' : ' disabled'}`;
+async function clearAll() {
+  if (window.confirm('Remove all saved rules?')) {
+    await storage.clear();
+  }
+}
 
-    // Build card using DOM methods (avoids innerHTML security warning)
-    const header = document.createElement('div');
-    header.className = 'rule-header';
-
-    const labelSpan = document.createElement('span');
-    labelSpan.className = 'rule-label';
-    labelSpan.textContent = label;
-
-    const actions = document.createElement('div');
-    actions.className = 'rule-actions';
-
-    const toggleLabel = document.createElement('label');
-    toggleLabel.className = 'toggle';
-    toggleLabel.title = `${enabled ? 'Disable' : 'Enable'} auto-login`;
-
-    const toggle = document.createElement('input');
-    toggle.type = 'checkbox';
-    toggle.checked = enabled;
-
-    const toggleSlider = document.createElement('span');
-    toggleSlider.className = 'toggle-slider';
-
-    toggleLabel.appendChild(toggle);
-    toggleLabel.appendChild(toggleSlider);
-
-    const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'delete-btn';
-    deleteBtn.title = 'Remove rule';
-    deleteBtn.textContent = '\u00D7';
-
-    actions.appendChild(toggleLabel);
-    actions.appendChild(deleteBtn);
-
-    header.appendChild(labelSpan);
-    header.appendChild(actions);
-
-    const emailDiv = document.createElement('div');
-    emailDiv.className = 'rule-email';
-    emailDiv.textContent = email;
-
-    card.appendChild(header);
-    card.appendChild(emailDiv);
-
-    // Toggle enable/disable
-    toggle.addEventListener('change', async () => {
-      const isEnabled = toggle.checked;
-      card.classList.toggle('disabled', !isEnabled);
-      toggleLabel.title = `${isEnabled ? 'Disable' : 'Enable'} auto-login`;
-
-      // Update storage
-      const current = await browser.storage.sync.get(appId);
-      let updated = current[appId];
-
-      if (typeof updated === 'string') {
-        // Migrate old format
-        updated = { email: updated, label, enabled: isEnabled, updatedAt: Date.now() };
-      } else {
-        updated = { ...updated, enabled: isEnabled, updatedAt: Date.now() };
-      }
-
-      await browser.storage.sync.set({ [appId]: updated });
-    });
-
-    // Delete rule
-    deleteBtn.addEventListener('click', async () => {
-      await browser.storage.sync.remove(appId);
-      card.remove();
-
-      if (listElement.children.length === 0) {
-        emptyState.style.display = 'block';
-        clearAllBtn.style.display = 'none';
-      }
-    });
-
-    listElement.appendChild(card);
-  });
-
-  // Clear All button
-  clearAllBtn.addEventListener('click', async () => {
-    if (confirm('Are you sure? This will remove all saved rules.')) {
-      await browser.storage.sync.clear();
-      while (listElement.firstChild) {
-        listElement.removeChild(listElement.firstChild);
-      }
-      clearAllBtn.style.display = 'none';
-      emptyState.style.display = 'block';
-    }
-  });
-});
+ui.version.textContent = browser.runtime.getManifest().version;
+ui.exportButton.addEventListener('click', exportRules);
+ui.importInput.addEventListener('change', importRules);
+ui.clearAll.addEventListener('click', clearAll);
+browser.storage.onChanged.addListener((_changes, area) => area === 'sync' && render());
+render();

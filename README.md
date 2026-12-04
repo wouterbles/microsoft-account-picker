@@ -16,19 +16,29 @@ The easiest way to install is via the official stores:
 
 ## How it works
 
-When you pick an account on a Microsoft login page, the extension saves your choice for that service. Next time you visit, it clicks the right account for you.
+A rule says which account to use on a site, such as `app.example.com → test.user@example.com`.
 
-Click the extension icon to see your saved rules. You can toggle them on/off or delete them.
+- When you pick an account in Microsoft's account picker, it becomes the rule for the site you are signing in to.
+- Next time, the extension picks that account for you, or "Use another account" if it isn't listed.
 
-### Import / Export
+The site is where the sign-in came from:
 
-You can export your saved rules to a JSON file and import them on another machine or browser. This is useful for backing up your rules or syncing them between Work/Home computers.
+| Sign-in | Site |
+| --- | --- |
+| OAuth2 / OpenID Connect | host of `redirect_uri` |
+| SAML 2.0 | host of the request's `<Issuer>` |
+| WS-Federation | host of `wreply`, else `wtrealm` |
+| anything else | host of the page you came from |
 
-## Supported flows
+Click the extension icon to see your rules. You can turn them on or off, change the account, or delete them, and export or import them as JSON.
 
-- OAuth2 / OpenID Connect
-- SAML 2.0
-- WS-Federation
+### Work devices with single sign-on
+
+On a device enrolled with Company Portal / Intune, Microsoft's own **Microsoft Single Sign On** extension marks your work account as signed in. This extension then picks between it and your other accounts.
+
+### Debugging
+
+Run `localStorage.msAccountPickerDebug = '1'` in the console of a `login.microsoftonline.com` page, or add `?msAccountPickerDebug=1` to its URL, and reload. The extension logs what it sees and does under `[Auto-Picker]`.
 
 ## Privacy
 
@@ -49,7 +59,14 @@ If you cannot use the stores or want to modify the code:
 *   **Option A (Stable):** Download and unzip the latest file from [Releases](../../releases).
 *   **Option B (Dev):** Clone this repository.
 
-### 2. Load into browser
+### 2. Test
+
+```bash
+npm install
+npm test
+```
+
+### 3. Load into browser
 
 **Chrome / Edge**
 1.  Go to `chrome://extensions`.

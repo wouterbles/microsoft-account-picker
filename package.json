@@ -1,0 +1,12 @@
+{
+  "name": "microsoft-account-picker",
+  "private": true,
+  "description": "Development tooling for the Microsoft Account Auto-Picker extension",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+- Rules are now simply "site → account", keyed by the host you sign in to (e.g. `app.example.com`), the same for OAuth, SAML and WS-Federation. SAML apps no longer share one rule per tenant.
+- Existing rules are converted automatically; rules without a recognizable site (labelled "SAML App" or "Unknown Service") are dropped
+- Only real account tiles are read: form fields and branded hints such as `name@example.com` are no longer mistaken for accounts, and only your own clicks are learned
+- If the saved account isn't in the picker, choose "Use another account"
+- Popup: change a rule's account in place
+- Shared helpers in `src/shared.js`; tests with `npm test`
+
 ## 0.2.0
 - Add import/export functionality for rules backup and transfer between browsers
 - Export saves rules as JSON with version metadata

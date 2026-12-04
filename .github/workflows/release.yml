@@ -24,7 +24,15 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+
+      - name: Test
+        run: npm ci && npm test
+
+      - name: Check tag matches manifest version
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: test "$(node -p "require('./manifest.json').version")" = "$VERSION"
 
       - name: Build extension zip
         env:
@@ -44,7 +52,6 @@ jobs:
           CHROME_SIGNING_KEY: ${{ secrets.CHROME_SIGNING_KEY }}
           VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          npm install crx3@1.1.3
           echo "$CHROME_SIGNING_KEY" > key.pem
           
           # Extract zip to temp directory for crx3
@@ -52,7 +59,7 @@ jobs:
           unzip -q "dist/microsoft-account-picker-${VERSION}.zip" -d temp_ext
           
           # Build CRX3 from directory
-          npx crx3 temp_ext \
+          npx --yes crx3@1.1.3 temp_ext \
             -p key.pem \
             -o "dist/microsoft-account-picker-${VERSION}.crx"
           
